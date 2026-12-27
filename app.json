@@ -1,0 +1,76 @@
+{
+  "expo": {
+    "name": "Chat Room",
+    "slug": "ot-frontend",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "ot-chat",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#070508"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio",
+          "voip"
+        ],
+        "NSCameraUsageDescription": "Chat Room needs camera access for video calls and encrypted photo/video sharing.",
+        "NSMicrophoneUsageDescription": "Chat Room needs microphone access for audio and video calls.",
+        "NSPhotoLibraryUsageDescription": "Chat Room needs photo library access to share encrypted photos and videos.",
+        "NSPhotoLibraryAddUsageDescription": "Chat Room needs permission to save downloaded photos and videos to your photo library."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#070508"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.WAKE_LOCK",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.FOREGROUND_SERVICE_CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Chat Room accesses your photos to send end-to-end encrypted media.",
+          "cameraPermission": "Chat Room accesses your camera to capture photos and videos."
+        }
+      ],
+      "expo-video",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Chat Room needs camera access for video calls.",
+          "microphonePermission": "Chat Room needs microphone access for audio and video calls.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Chat Room accesses your photos to send and save media.",
+          "savePhotosPermission": "Chat Room saves downloaded photos and videos to your photo library."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

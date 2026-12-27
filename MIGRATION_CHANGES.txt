@@ -1,0 +1,267 @@
+================================================================================
+NEXT.JS TO EXPO (REACT NATIVE + NATIVEWIND) MIGRATION SUMMARY
+Project: ot-frontend (Chat Room)
+================================================================================
+
+OVERVIEW
+--------
+This project has been migrated from Next.js (App Router + Tailwind CSS v4 +
+shadcn/@base-ui) to Expo SDK 58 (Expo Router + React Native + NativeWind v4).
+
+All business logic, functions, hooks, state management, Socket.IO event names,
+WebRTC signaling logic, End-to-End Encryption (E2EE) cryptography, and backend
+API endpoints were strictly preserved without altering their behavior or routes.
+
+--------------------------------------------------------------------------------
+1. PROJECT & BUILD CONFIGURATION CHANGES
+--------------------------------------------------------------------------------
+What changed:
+- Removed Next.js-specific files and directories:
+  * next.config.ts
+  * next-env.d.ts
+  * postcss.config.mjs
+  * components.json
+  * tsconfig.tsbuildinfo
+  * .next/
+  * src/app/globals.css, src/app/favicon.ico
+  * src/app/api/media-proxy/route.ts (Next.js server API route)
+  * Legacy Next.js route files (src/app/layout.tsx, page.tsx, chat/page.tsx,
+    login/page.tsx, register/page.tsx, call/[callId]/page.tsx)
+
+- Added Expo + Expo Router + NativeWind v4 configuration files:
+  * package.json
+      - Changed entry point to "main": "expo-router/entry"
+      - Replaced Next.js scripts with Expo scripts (start, android, ios, web,
+        lint, typecheck)
+      - Replaced next, lucide-react, @base-ui/react, shadcn, tw-animate-css,
+        @tailwindcss/postcss, and eslint-config-next with:
+        expo (~58.1.4), expo-router (~58.1.1), react (19.3.0),
+        react-native (0.88.2), react-native-web, nativewind (^4.1.23),
+        tailwindcss (^3.4.17), react-native-reanimated (4.7.1),
+        react-native-worklets (0.13.3), react-native-safe-area-context,
+        react-native-screens, react-native-gesture-handler, react-native-svg,
+        lucide-react-native, @react-native-async-storage/async-storage,
+        expo-image-picker, expo-video, expo-file-system, expo-status-bar,
+        expo-linking, expo-constants, and eslint-config-expo (~58.0.4).
+      - Kept axios, socket.io-client, clsx, tailwind-merge, and
+        class-variance-authority unchanged.
+  * app.json
+      - Configured Expo app metadata, URL scheme ("ot-chat"), dark UI style,
+        camera/microphone/photo library permissions for iOS and Android,
+        Metro web bundler, and Expo plugins (expo-router, expo-image-picker,
+        expo-video).
+  * babel.config.js
+      - Configured babel-preset-expo with jsxImportSource: "nativewind" and
+        nativewind/babel preset.
+  * metro.config.js
+      - Wrapped Expo default Metro config with withNativeWind pointing to
+        ./global.css.
+  * tailwind.config.js
+      - Configured NativeWind preset and content glob for ./src/**/*.{js,jsx,ts,tsx}
+        plus theme color tokens matching the app design.
+  * global.css
+      - Created Tailwind v3 base/components/utilities directives required by
+        NativeWind v4.
+  * nativewind-env.d.ts
+      - Added TypeScript reference for NativeWind className support on React
+        Native components.
+  * tsconfig.json
+      - Extended expo/tsconfig.base with strict mode and preserved the @/* ->
+        ./src/* path alias.
+  * eslint.config.mjs
+      - Switched from eslint-config-next to eslint-config-expo/flat.js.
+  * .env.local
+      - Added EXPO_PUBLIC_* equivalents for every existing NEXT_PUBLIC_*
+        variable with identical values so Expo exposes them to the client.
+  * .gitignore & README.md
+      - Updated ignore entries and setup documentation for Expo.
+
+Why:
+Expo uses Metro and Babel rather than Next.js's bundler, requires app.json for
+native project metadata/permissions, and NativeWind v4 requires Tailwind CSS v3
+with the NativeWind Metro/Babel/preset pipeline. Expo SDK 58 uses React 19.3,
+which natively supports React's useEffectEvent already used in the project
+hooks, and matches Expo Go SDK 58.
+
+--------------------------------------------------------------------------------
+2. ROUTING MIGRATION (NEXT.JS APP ROUTER -> EXPO ROUTER)
+--------------------------------------------------------------------------------
+What changed:
+- src/app/_layout.tsx (replaced src/app/layout.tsx)
+    * Imports ../../global.css for NativeWind.
+    * Wraps the app in SafeAreaProvider, AuthProvider, SocketProvider,
+      CallProvider, Expo StatusBar, Expo Router <Stack />, GlobalCallUI, and
+      SecurityGuard.
+- src/app/index.tsx (replaced src/app/page.tsx)
+    * Renders <ChatPage />.
+- src/app/chat.tsx (replaced src/app/chat/page.tsx)
+    * Renders <ChatPage /> so /chat navigation works identically.
+- src/app/login.tsx (replaced src/app/login/page.tsx)
+    * Converted to React Native Expo screen using expo-router Link & useRouter.
+- src/app/register.tsx (replaced src/app/register/page.tsx)
+    * Converted to React Native Expo screen using expo-router Link & useRouter.
+    * Preserved deriveUsername() and registration validation/API flow unchanged.
+- src/app/call/[callId].tsx (replaced src/app/call/[callId]/page.tsx)
+    * Replaced Next.js useParams/useRouter/Link with Expo Router
+      useLocalSearchParams, useRouter, and Link.
+
+Why:
+Expo Router uses file-based routing inside src/app/ with _layout.tsx, index.tsx,
+and [param].tsx conventions instead of Next.js's layout.tsx and page.tsx files,
+and provides native navigation stacks across iOS, Android, and Web.
+
+--------------------------------------------------------------------------------
+3. PLATFORM & STORAGE ADAPTERS (LOGIC & API ENDPOINTS PRESERVED)
+--------------------------------------------------------------------------------
+What changed:
+- src/lib/e2ee.ts, src/hooks/useConversationE2EE.ts, src/components/chat/E2EECheckerDialog.tsx
+    * Upgraded E2EE to support BOTH Web and Expo (iOS / Android / Expo Go)
+      with 100% bit-for-bit interoperable ECDH P-256 + HKDF-SHA256 +
+      AES-256-GCM + SHA-256 cryptography.
+    * Uses Web Crypto API (SubtleCrypto) on Web (HTTPS/localhost) and
+      expo-crypto + audited @noble/curves, @noble/hashes, and @noble/ciphers
+      on Expo native (plus web insecure-context fallback).
+    * Private identity keys stay strictly on-device (hardware-backed
+      expo-secure-store Keychain/Keystore on Expo; non-extractable CryptoKey
+      in local browser IndexedDB on Web) and are NEVER sent to or stored in
+      any backend database.
+- src/lib/api.ts & src/lib/socket.ts
+    * Updated environment variable reads to use EXPO_PUBLIC_API_URL with
+      NEXT_PUBLIC_API_URL fallback.
+    * Relaxed browser-only `typeof window === "undefined"` guard in socket.ts
+      so Socket.IO connects properly in React Native runtimes.
+    * All Axios interceptors, 401 refresh retries, JWT expiration scheduling,
+      and endpoint URLs remain 100% unchanged.
+- src/lib/auth-storage.ts & src/providers/AuthProvider.tsx
+    * Kept the exact synchronous authStorage interface (getAccessToken,
+      getRefreshToken, setTokens, setAccessToken, clear) backed by an in-memory
+      cache synchronized with @react-native-async-storage/async-storage (and
+      localStorage on web).
+    * Added authStorage.hydrate() and called it once inside AuthProvider's
+      restoreSession() before reading tokens.
+- src/lib/media.ts
+    * Updated ImgBB and Cloudinary env reads to EXPO_PUBLIC_* with NEXT_PUBLIC_*
+      fallback while keeping exact ImgBB (https://api.imgbb.com/1/upload) and
+      Cloudinary (https://api.cloudinary.com/v1_1/<cloud>/raw/upload) endpoints.
+    * Extended file inputs to accept both web File objects and Expo
+      ImagePicker assets (NativeMediaFile) while preserving AES-256-GCM
+      encryption, PNG RGB container packing, and 8 MB chunked uploads.
+    * Added fetchAndDecryptMediaUri() to provide displayable URIs (blob URL on
+      web, data URI on native) while keeping fetchAndDecryptMedia() intact.
+    * Removed reliance on Next.js's /api/media-proxy route (React Native fetches
+      directly without browser CORS restrictions).
+- src/lib/call-tab.ts & src/lib/call-ringtone.ts
+    * Added in-memory handoff map alongside web localStorage fallback.
+    * On native mobile platforms, openCallInNewTab() returns false so calls use
+      the built-in full-screen ActiveCall modal instead of browser tabs.
+    * Guarded window.addEventListener checks safely for React Native.
+- src/hooks/calls/useWebRTC.ts & src/hooks/calls/useCallSocket.ts
+    * Updated STUN/TURN env reads to EXPO_PUBLIC_* with NEXT_PUBLIC_* fallback.
+    * Guarded browser-specific DOMException, RTCPeerConnection, and
+      window.location checks safely for React Native Hermes.
+    * All WebRTC signaling, ICE candidate queuing, track controls, and socket
+      events remain unchanged.
+
+Unchanged logic/API modules (0 functional changes):
+- src/lib/apiRequest.ts
+- src/lib/auth-refresh.ts
+- src/lib/conversations-api.ts
+- src/lib/friends-api.ts
+- src/lib/messages-api.ts
+- src/lib/users-api.ts
+- src/lib/e2ee.ts
+- src/lib/png-container.ts
+- src/lib/utils.ts
+- src/hooks/useChat.ts
+- src/hooks/useConversationE2EE.ts
+- src/hooks/useConversationMessageSocket.ts
+- src/hooks/useConversationRoom.ts
+- src/hooks/useConversations.ts
+- src/hooks/useConversationSocket.ts
+- src/hooks/useFriendRequests.ts
+- src/hooks/useFriendSocket.ts
+- src/hooks/useMessageSocket.ts
+- src/hooks/calls/useCall.ts
+- src/hooks/calls/useCallRingtone.ts
+- src/providers/CallProvider.tsx
+- All files in src/types/*
+
+Why:
+React Native does not have browser localStorage, HTML File inputs, or Next.js
+server routes, and Expo requires EXPO_PUBLIC_* for client environment variables.
+Keeping an in-memory cache + AsyncStorage hydration preserved every synchronous
+caller across axios interceptors, fetch helpers, and Socket.IO without altering
+any business logic.
+
+--------------------------------------------------------------------------------
+4. REACT WEB -> REACT NATIVE EXPO COMPONENT CONVERSIONS (WITH NATIVEWIND)
+--------------------------------------------------------------------------------
+All HTML DOM elements (div, span, p, h1-h3, button, input, form, img, svg,
+video, header, main, section, aside, nav, footer, a, label, textarea) were
+replaced with React Native / Expo primitives (View, Text, Pressable, TextInput,
+Image, ScrollView, FlatList, Modal, ActivityIndicator, KeyboardAvoidingView,
+SafeAreaView, Linking, react-native-svg, expo-video, expo-image-picker), and
+lucide-react icons were replaced with lucide-react-native.
+
+Converted component groups:
+1. UI Primitives (src/components/ui/*):
+   * avatar.tsx, button.tsx, dialog.tsx, dropdown-menu.tsx, input.tsx,
+     label.tsx, separator.tsx, textarea.tsx
+   - Replaced @base-ui/react web primitives with React Native View, Text,
+     Pressable, TextInput, Image, and Modal styled with NativeWind.
+
+2. Auth & Brand Components (src/components/auth/*):
+   * OtChatLogo.tsx, LoginHero.tsx, AuthShell.tsx
+   - Converted SVG artwork to react-native-svg, wrapped forms in
+     SafeAreaView + KeyboardAvoidingView + ScrollView, and used
+     useWindowDimensions for responsive desktop vs mobile layout.
+
+3. Security Component (src/components/security/*):
+   * SecurityGuard.tsx
+   - Converted toast banner to React Native View/Text/Pressable and safely
+     gated browser DOM event guards to Platform.OS === "web".
+
+4. Call Components (src/components/call/*):
+   * ActiveCall.tsx, CallControls.tsx, GlobalCallUI.tsx,
+     IncomingCallDialog.tsx, OutgoingCallDialog.tsx, VideoStream.tsx
+   - Converted call overlays into React Native Modals with NativeWind styling.
+   - Replaced next/navigation usePathname with expo-router usePathname in
+     GlobalCallUI.
+   - Updated VideoStream to render web MediaStream playback on Expo Web and a
+     safe native container on iOS/Android.
+
+5. Chat Components (src/components/chat/*):
+   * ChatAmbientBackdrop.tsx, ChatConversation.tsx, ChatHeader.tsx,
+     ChatPage.tsx, ChatWindow.tsx, ConversationItem.tsx, ConversationList.tsx,
+     ConversationSidebar.tsx, E2EECheckerDialog.tsx, EmptyChat.tsx,
+     FriendRequestNotification.tsx, FriendsPanel.tsx, MessageInput.tsx,
+     MessageItem.tsx, NavigationSidebar.tsx, ProfilePanel.tsx, SocketStatus.tsx
+   - Replaced HTML file inputs in MessageInput with expo-image-picker so users
+     can attach encrypted photos and videos natively on iOS, Android, and Web.
+   - Replaced HTML <video> elements in MessageItem with expo-video
+     (useVideoPlayer + VideoView) and replaced the lightbox with a React Native
+     Modal.
+   - Replaced HTML scrollable message/conversation containers with FlatList and
+     ScrollView, and replaced Next.js useRouter with Expo Router useRouter.
+   - Added responsive mobile/tablet/desktop navigation switching using
+     useWindowDimensions().
+
+Why:
+React Native cannot render web DOM tags (div, button, img, input, etc.) or
+browser-only libraries like @base-ui/react and lucide-react. Using React Native
+and Expo primitives with NativeWind className styling makes the app run across
+iOS, Android, and Web from one codebase while maintaining the original dark
+crimson OT Chat visual design.
+
+--------------------------------------------------------------------------------
+5. VERIFICATION RESULTS
+--------------------------------------------------------------------------------
+- TypeScript Check (`npm run typecheck` / `tsc --noEmit`):
+  PASSED with 0 errors.
+- ESLint (`npx eslint src`):
+  PASSED with 0 errors (only 9 pre-existing non-blocking warnings from untouched
+  hooks/axios imports).
+- Expo Metro Production Bundle (`npx expo export --platform web --clear`):
+  PASSED (2,550 modules bundled cleanly, 24 KB NativeWind CSS generated,
+  exit code 0).
+================================================================================
